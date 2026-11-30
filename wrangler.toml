@@ -1,0 +1,8 @@
+name = "www"
+main = "worker.js"
+compatibility_date = "2026-11-27"
+
+# 站点文件位于仓库根目录，由 Worker 的 ASSETS 绑定直接提供
+[assets]
+directory = "."
+binding = "ASSETS"

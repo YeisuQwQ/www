@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="B站视频下载">
+  <defs>
+    <linearGradient id="bili-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fb7299"/>
+      <stop offset="1" stop-color="#c3447a"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="8" width="44" height="32" rx="9" fill="url(#bili-bg)"/>
+  <path d="M13 8 L9.5 4.2" stroke="#161c19" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <path d="M35 8 L38.5 4.2" stroke="#161c19" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <path d="M24 15 v11" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M18.6 21.2 L24 27 L29.4 21.2" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <rect x="17.5" y="30.5" width="13" height="3.2" rx="1.6" fill="#fff" opacity=".9"/>
+</svg>

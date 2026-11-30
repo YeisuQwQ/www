@@ -1,0 +1,11 @@
+# 这些文件只用于构建/部署，不需要对外公开
+worker.js
+wrangler.toml
+.assetsignore
+.gitignore
+functions
+.git
+.wrangler
+node_modules
+*.map
+README.md
