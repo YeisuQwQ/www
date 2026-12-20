@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="author" content="叶亦苏">
-<meta name="description" content="洛雪音乐 lxmc 歌单转 JSON 工具，支持本地解压、下载、复制以及生成 1 小时有效的临时链接，供 Olbyine 导入。">
+<meta name="description" content="洛雪音乐 lxmc 歌单转 JSON 工具，支持本地解压、下载、复制以及生成 1 小时有效的临时链接，可用于导入兼容的播放器。">
 <meta name="theme-color" content="#0f1412">
 <title>LXMC 转 JSON · 叶亦苏的小窝</title>
 <link rel="icon" href="/images/QwQnky21KoX.png" type="image/png">
@@ -306,7 +306,7 @@ main{max-width:1080px;margin:0 auto;padding:26px 20px 0}
   <section class="hero">
     <div class="hero__eyebrow">洛雪音乐歌单工具</div>
     <h1>LXMC <span>→</span> JSON</h1>
-    <p class="hero__lead">把洛雪音乐的 <code>.lxmc</code> 歌单转成 Olbyine 可导入的明文 JSON，或生成一条 1 小时内有效的临时链接。</p>
+    <p class="hero__lead">把洛雪音乐的 <code>.lxmc</code> 歌单转成可导入的明文 JSON，或生成一条 1 小时内有效的临时链接。</p>
     <div class="hero__tags">
       <span class="pill">浏览器本地解压</span>
       <span class="pill">保留原始曲目字段</span>
@@ -363,7 +363,7 @@ main{max-width:1080px;margin:0 auto;padding:26px 20px 0}
         <div><span class="step">03</span><h2>生成临时链接</h2></div>
         <span class="chip">1 小时有效</span>
       </div>
-      <p class="share-panel__desc">生成后把链接粘贴到 Olbyine 的导入弹窗即可。链接到期自动失效，有效期内拿到链接的人都可以读取这份歌单 JSON。</p>
+      <p class="share-panel__desc">生成后把链接粘贴到支持链接导入的音乐播放器弹窗即可。链接到期自动失效，有效期内拿到链接的人都可以读取这份歌单 JSON。</p>
       <div class="actions">
         <button class="btn btn--primary" id="share-btn" type="button">生成 1 小时临时链接</button>
         <span class="muted" id="share-hint"></span>
@@ -389,16 +389,16 @@ main{max-width:1080px;margin:0 auto;padding:26px 20px 0}
 
   <section class="panel guide" id="guide">
     <div class="panel__head">
-      <div><span class="step">?</span><h2>在 Olbyine 中导入</h2></div>
+      <div><span class="step">?</span><h2>在音乐播放器中导入</h2></div>
     </div>
     <ol class="guide__steps">
-      <li>打开 Olbyine，进入「洛雪音乐」→「我的歌单」。</li>
-      <li>点右上角的「导入 .lxmc」图标，弹出导入框。</li>
-      <li>粘贴本页生成的临时链接，点击「导入」。</li>
+      <li>打开支持洛雪歌单导入的音乐播放器，进入歌单导入入口。</li>
+      <li>选择导入歌单，或打开支持粘贴链接的导入弹窗。</li>
+      <li>粘贴本页生成的临时链接或 JSON 内容，点击「导入」。</li>
     </ol>
     <div class="guide__notes">
       <p><strong>关于曲目：</strong>网易云（<code>wy</code>）与酷我（<code>kw</code>）会保留原音源 ID 直接导入；其它音源会按歌名与歌手匹配，未匹配的曲目也会保留，可在歌单里重试匹配。</p>
-      <p><strong>关于格式：</strong>Olbyine 本身也能直接导入 <code>.lxmc</code>。本工具用于得到可读、可复制的明文 JSON，或把歌单变成一条临时链接。支持 <code>playListPart_v2</code>、<code>playList_v2</code>、<code>playList</code> 及常见的数组格式。</p>
+      <p><strong>关于格式：</strong>部分播放器也能直接导入 <code>.lxmc</code>。本工具用于得到可读、可复制的明文 JSON，或把歌单变成一条临时链接。支持 <code>playListPart_v2</code>、<code>playList_v2</code>、<code>playList</code> 及常见的数组格式。</p>
     </div>
   </section>
 </main>
