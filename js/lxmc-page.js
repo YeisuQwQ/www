@@ -35,6 +35,9 @@ const els = {
   shareBtn: $("#share-btn"),
   shareHint: $("#share-hint"),
   shareError: $("#share-error"),
+  turnstileSlot: $("#turnstile-slot"),
+  turnstileWidget: $("#turnstile-widget"),
+  turnstileStatus: $("#turnstile-status"),
   shareResult: $("#share-result"),
   shareLink: $("#share-link"),
   copyLinkBtn: $("#copy-link-btn"),
@@ -59,6 +62,16 @@ const state = {
   toastTimer: null,
   parseToken: 0
 };
+const turnstileState = {
+  enabled: false,
+  configured: true,
+  action: "lxmc_share",
+  widgetId: null,
+  ready: false,
+  pending: null,
+  timer: null
+};
+let turnstileScriptPromise = null;
 
 function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} B`;
@@ -396,6 +409,142 @@ function startCountdown() {
   state.countdownTimer = setInterval(tickCountdown, 1000);
 }
 
+function loadTurnstileScript() {
+  if (window.turnstile && typeof window.turnstile.render === "function") {
+    return Promise.resolve(window.turnstile);
+  }
+  if (turnstileScriptPromise) return turnstileScriptPromise;
+  turnstileScriptPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    script.async = true;
+    script.defer = true;
+    script.dataset.lxmcTurnstile = "true";
+    const timer = setTimeout(() => reject(new Error("安全验证脚本加载超时。")), 15000);
+    const finish = ok => {
+      clearTimeout(timer);
+      if (ok && window.turnstile && typeof window.turnstile.render === "function") {
+        resolve(window.turnstile);
+      } else {
+        reject(new Error("安全验证脚本加载失败。"));
+      }
+    };
+    script.addEventListener("load", () => finish(true), { once: true });
+    script.addEventListener("error", () => finish(false), { once: true });
+    document.head.appendChild(script);
+  }).catch(error => {
+    turnstileScriptPromise = null;
+    throw error;
+  });
+  return turnstileScriptPromise;
+}
+
+function settleTurnstile(error, token = "") {
+  if (turnstileState.timer) {
+    clearTimeout(turnstileState.timer);
+    turnstileState.timer = null;
+  }
+  const pending = turnstileState.pending;
+  turnstileState.pending = null;
+  if (!pending) return;
+  if (error) pending.reject(error);
+  else pending.resolve(token);
+}
+
+function resetTurnstile() {
+  if (turnstileState.pending) {
+    settleTurnstile(new Error("人机验证已取消，请重试。"));
+  }
+  if (!turnstileState.ready || turnstileState.widgetId == null) return;
+  try {
+    window.turnstile.reset(turnstileState.widgetId);
+  } catch {}
+}
+
+function requestTurnstileToken() {
+  if (!turnstileState.enabled) return Promise.resolve("");
+  if (!turnstileState.configured) {
+    return Promise.reject(new Error("安全验证配置不完整，请检查 TURNSTILE_SITE_KEY 与 TURNSTILE_SECRET_KEY。"));
+  }
+  if (!turnstileState.ready || turnstileState.widgetId == null) {
+    return Promise.reject(new Error("安全验证尚未就绪，请稍后重试或刷新页面。"));
+  }
+  if (turnstileState.pending) {
+    return Promise.reject(new Error("安全验证正在进行，请稍候。"));
+  }
+  return new Promise((resolve, reject) => {
+    turnstileState.pending = { resolve, reject };
+    turnstileState.timer = setTimeout(() => {
+      settleTurnstile(new Error("人机验证超时，请重试。"));
+      resetTurnstile();
+    }, 120000);
+    try {
+      window.turnstile.execute(turnstileState.widgetId);
+    } catch {
+      settleTurnstile(new Error("人机验证启动失败，请刷新页面后重试。"));
+    }
+  });
+}
+
+function setTurnstileError(message) {
+  els.turnstileSlot.hidden = false;
+  els.turnstileSlot.classList.add("is-error");
+  els.turnstileStatus.textContent = message;
+}
+
+async function initTurnstile() {
+  let data;
+  try {
+    const response = await fetch("/lxmc-api/config", {
+      headers: { Accept: "application/json" },
+      cache: "no-store"
+    });
+    if (!response.ok) return;
+    data = await response.json();
+  } catch {
+    return;
+  }
+  const config = data && data.turnstile;
+  if (!config || !config.enabled) return;
+  turnstileState.enabled = true;
+  turnstileState.configured = config.configured === true;
+  turnstileState.action = typeof config.action === "string" && config.action ? config.action : "lxmc_share";
+  if (!turnstileState.configured) {
+    setTurnstileError("安全验证配置不完整，请联系站点管理员。");
+    return;
+  }
+  if (typeof config.siteKey !== "string" || !config.siteKey) {
+    turnstileState.configured = false;
+    setTurnstileError("安全验证配置不完整，请联系站点管理员。");
+    return;
+  }
+  try {
+    const turnstile = await loadTurnstileScript();
+    els.turnstileSlot.hidden = false;
+    els.turnstileSlot.classList.remove("is-error");
+    els.turnstileStatus.textContent = "";
+    const widgetId = turnstile.render(els.turnstileWidget, {
+      sitekey: config.siteKey,
+      action: turnstileState.action,
+      theme: "dark",
+      appearance: "interaction-only",
+      execution: "execute",
+      size: "flexible",
+      language: "zh-cn",
+      callback: token => settleTurnstile(null, token),
+      "expired-callback": () => settleTurnstile(new Error("人机验证已过期，请重试。")),
+      "error-callback": code => settleTurnstile(new Error(`人机验证失败（${code || "unknown"}），请重试。`)),
+      "timeout-callback": () => settleTurnstile(new Error("人机验证超时，请重试。"))
+    });
+    if (widgetId == null) throw new Error("安全验证组件初始化失败。");
+    turnstileState.widgetId = widgetId;
+    turnstileState.ready = true;
+  } catch {
+    turnstileState.ready = false;
+    setTurnstileError("安全验证加载失败，请刷新页面后重试。");
+  }
+}
+
 async function createShareLink() {
   if (!state.root || !state.summary || state.sharing) return;
   if (state.compactBytes > LXMC_MAX_SHARE_BYTES) {
@@ -405,12 +554,23 @@ async function createShareLink() {
   clearShareError();
   state.sharing = true;
   els.shareBtn.disabled = true;
-  els.shareBtn.textContent = "正在生成…";
-  els.shareHint.textContent = "正在保存到本站临时存储…";
+  els.shareBtn.textContent = "正在准备安全验证…";
+  els.shareHint.textContent = "正在加载人机验证…";
   try {
+    await turnstileInitPromise;
+    let token = "";
+    if (turnstileState.enabled) {
+      els.shareBtn.textContent = "正在进行安全验证…";
+      els.shareHint.textContent = "正在完成 Cloudflare 人机验证…";
+      token = await requestTurnstileToken();
+    }
+    els.shareBtn.textContent = "正在生成…";
+    els.shareHint.textContent = "正在保存到本站临时存储…";
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers["x-turnstile-token"] = token;
     const response = await fetch("/lxmc-api/shares", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: state.compact
     });
     let data = null;
@@ -446,6 +606,7 @@ async function createShareLink() {
   } finally {
     state.sharing = false;
     els.shareBtn.textContent = "生成 1 小时临时链接";
+    resetTurnstile();
     updateShareButton();
   }
 }
@@ -499,5 +660,6 @@ els.previewLink.addEventListener("click", event => {
     showToast("链接已过期，请重新生成");
   }
 });
+const turnstileInitPromise = initTurnstile();
 updateDropzoneMeta();
 updateShareButton();

@@ -208,6 +208,12 @@ main{max-width:1080px;margin:0 auto;padding:26px 20px 0}
 .track__time{font-size:12px;color:var(--on-surface-variant);font-variant-numeric:tabular-nums;white-space:nowrap}
 .preview__more{margin:10px 2px 0;font-size:12px;line-height:1.6}
 .share-panel__desc{margin:12px 0 0;font-size:13px;line-height:1.85;color:var(--on-surface-variant)}
+.turnstile-slot{margin-top:12px;min-height:0}
+.turnstile-slot.is-error{
+  padding:10px 12px;border-radius:12px;
+  background:rgba(147,0,10,.18);border:1px solid rgba(255,180,171,.25);
+  font-size:12px;line-height:1.65;color:var(--error);
+}
 .share-result{
   margin-top:16px;padding:16px;border-radius:18px;
   background:rgba(125,213,138,.065);border:1px solid rgba(125,213,138,.24);
@@ -361,6 +367,10 @@ main{max-width:1080px;margin:0 auto;padding:26px 20px 0}
       <div class="actions">
         <button class="btn btn--primary" id="share-btn" type="button">生成 1 小时临时链接</button>
         <span class="muted" id="share-hint"></span>
+      </div>
+      <div class="turnstile-slot" id="turnstile-slot" hidden>
+        <div id="turnstile-widget"></div>
+        <span id="turnstile-status"></span>
       </div>
       <div class="alert alert--error" id="share-error" role="alert" hidden></div>
       <div class="share-result" id="share-result" hidden>

@@ -9,6 +9,9 @@ import {
 
 const SHARE_ID_PATTERN = /^[A-Za-z0-9_-]{20,40}$/;
 const KV_BINDING = "LXMC_SHARES";
+const TURNSTILE_ACTION = "lxmc_share";
+const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+const TURNSTILE_TIMEOUT_MS = 8000;
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -61,6 +64,80 @@ function getKv(env) {
   return kv;
 }
 
+function getTurnstileConfig(env) {
+  const siteKey = typeof env?.TURNSTILE_SITE_KEY === "string" ? env.TURNSTILE_SITE_KEY.trim() : "";
+  const secretKey = typeof env?.TURNSTILE_SECRET_KEY === "string" ? env.TURNSTILE_SECRET_KEY.trim() : "";
+  return {
+    siteKey,
+    secretKey,
+    enabled: Boolean(siteKey || secretKey),
+    configured: Boolean(siteKey && secretKey)
+  };
+}
+
+function publicConfig(env) {
+  const turnstile = getTurnstileConfig(env);
+  return {
+    code: 0,
+    turnstile: {
+      enabled: turnstile.enabled,
+      configured: turnstile.configured,
+      siteKey: turnstile.siteKey,
+      action: TURNSTILE_ACTION
+    }
+  };
+}
+
+async function verifyTurnstile(token, secretKey, remoteIp) {
+  const form = new URLSearchParams();
+  form.set("secret", secretKey);
+  form.set("response", token);
+  if (remoteIp) form.set("remoteip", remoteIp);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TURNSTILE_TIMEOUT_MS);
+  try {
+    const response = await fetch(TURNSTILE_VERIFY_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded"
+      },
+      body: form.toString(),
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: 503,
+        message: "安全验证服务暂时不可用，请稍后重试。"
+      };
+    }
+    const result = await response.json();
+    if (!result || result.success !== true) {
+      return {
+        ok: false,
+        status: 403,
+        message: "人机验证未通过，请刷新页面后重试。"
+      };
+    }
+    if (typeof result.action === "string" && result.action && result.action !== TURNSTILE_ACTION) {
+      return {
+        ok: false,
+        status: 403,
+        message: "人机验证未通过，请刷新页面后重试。"
+      };
+    }
+    return { ok: true };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: "安全验证服务暂时不可用，请稍后重试。"
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function newShareId() {
   const bytes = new Uint8Array(18);
   crypto.getRandomValues(bytes);
@@ -103,6 +180,19 @@ async function createShare(request, url, env) {
     throw new HttpError(403, "只允许从本站页面生成临时链接。");
   }
   const kv = getKv(env);
+  const turnstile = getTurnstileConfig(env);
+  if (turnstile.enabled) {
+    if (!turnstile.configured) {
+      throw new HttpError(503, "Turnstile 配置不完整，请同时设置 TURNSTILE_SITE_KEY 和 TURNSTILE_SECRET_KEY。");
+    }
+    const token = (request.headers.get("x-turnstile-token") || request.headers.get("cf-turnstile-response") || "").trim();
+    if (!token || token.length > 2048) {
+      throw new HttpError(403, "请先完成人机验证。");
+    }
+    const remoteIp = request.headers.get("CF-Connecting-IP") || "";
+    const check = await verifyTurnstile(token, turnstile.secretKey, remoteIp);
+    if (!check.ok) throw new HttpError(check.status, check.message);
+  }
   const contentType = request.headers.get("Content-Type") || "";
   if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
     throw new HttpError(415, "请以 application/json 提交歌单数据。");
@@ -199,15 +289,17 @@ export async function handleLxmcRequest(request, url, segments, env) {
   const method = request.method.toUpperCase();
   const isCollection = segments.length === 1 && segments[0] === "shares";
   const isItem = segments.length === 2 && segments[0] === "shares";
+  const isConfig = segments.length === 1 && segments[0] === "config";
+  const usePublicCors = isItem || isConfig;
   if (method === "OPTIONS") {
     if (isCollection) {
       const headers = new Headers(sameOriginCors(request, url));
       headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
-      headers.set("Access-Control-Allow-Headers", "Content-Type");
+      headers.set("Access-Control-Allow-Headers", "Content-Type, x-turnstile-token, cf-turnstile-response");
       headers.set("Access-Control-Max-Age", "86400");
       return new Response(null, { status: 204, headers });
     }
-    if (isItem) {
+    if (usePublicCors) {
       const headers = new Headers(publicCors());
       headers.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
       headers.set("Access-Control-Allow-Headers", "Content-Type");
@@ -217,6 +309,21 @@ export async function handleLxmcRequest(request, url, segments, env) {
     return new Response(null, { status: 204, headers: publicCors() });
   }
   try {
+    if (isConfig) {
+      if (method !== "GET" && method !== "HEAD") {
+        const headers = new Headers(publicCors());
+        headers.set("Allow", "GET, HEAD, OPTIONS");
+        return jsonResponse({ code: -1, message: "不支持的请求方法。" }, 405, headers);
+      }
+      const headers = new Headers(publicCors());
+      headers.set("Content-Type", "application/json; charset=utf-8");
+      headers.set("Cache-Control", "no-store");
+      headers.set("X-Content-Type-Options", "nosniff");
+      return new Response(method === "HEAD" ? null : JSON.stringify(publicConfig(env)), {
+        status: 200,
+        headers
+      });
+    }
     if (isCollection) {
       if (method !== "POST") {
         const headers = new Headers(sameOriginCors(request, url));
@@ -236,7 +343,7 @@ export async function handleLxmcRequest(request, url, segments, env) {
     return jsonResponse({ code: -1, message: "接口不存在。" }, 404, publicCors());
   } catch (error) {
     if (error instanceof HttpError) {
-      const headers = isItem ? publicCors() : sameOriginCors(request, url);
+      const headers = usePublicCors ? publicCors() : sameOriginCors(request, url);
       return jsonResponse({ code: -1, message: error.message }, error.status, headers);
     }
     console.error("lxmc share error", error);

@@ -93,6 +93,16 @@ function postRequest(body = JSON.stringify(samplePayload()), headers = {}) {
   });
 }
 
+async function withFetchMock(handler, run) {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = handler;
+  try {
+    return await run();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
 test("生成临时链接并按 TTL 保存，随后可 GET 与 HEAD", async () => {
   const kv = new MemoryKv();
   const before = Date.now();
@@ -232,6 +242,7 @@ test("OPTIONS 预检按接口返回正确的跨域策略", async () => {
   assert.equal(collection.status, 204);
   assert.equal(collection.headers.get("access-control-allow-origin"), ORIGIN);
   assert.match(collection.headers.get("access-control-allow-methods"), /POST/);
+  assert.match(collection.headers.get("access-control-allow-headers"), /x-turnstile-token/);
   const item = await callApi(new Request(`${ORIGIN}/lxmc-api/shares/${"a".repeat(24)}`, {
     method: "OPTIONS",
     headers: { Origin: "https://evil.example" }
@@ -240,6 +251,177 @@ test("OPTIONS 预检按接口返回正确的跨域策略", async () => {
   assert.equal(item.headers.get("access-control-allow-origin"), "*");
   assert.match(item.headers.get("access-control-allow-methods"), /GET/);
   assert.match(item.headers.get("access-control-allow-methods"), /HEAD/);
+});
+
+test("配置接口返回 Turnstile 是否启用与公开 sitekey", async () => {
+  const off = await callApi(new Request(`${ORIGIN}/lxmc-api/config`), {});
+  assert.equal(off.status, 200);
+  assert.equal(off.headers.get("cache-control"), "no-store");
+  assert.equal(off.headers.get("access-control-allow-origin"), "*");
+  assert.deepEqual((await off.json()).turnstile, {
+    enabled: false,
+    configured: false,
+    siteKey: "",
+    action: "lxmc_share"
+  });
+
+  const partial = await callApi(new Request(`${ORIGIN}/lxmc-api/config`), {
+    TURNSTILE_SITE_KEY: "site-key"
+  });
+  assert.deepEqual((await partial.json()).turnstile, {
+    enabled: true,
+    configured: false,
+    siteKey: "site-key",
+    action: "lxmc_share"
+  });
+
+  const full = await callApi(new Request(`${ORIGIN}/lxmc-api/config`), {
+    TURNSTILE_SITE_KEY: "site-key",
+    TURNSTILE_SECRET_KEY: "secret-key"
+  });
+  const fullData = await full.json();
+  assert.equal(fullData.turnstile.enabled, true);
+  assert.equal(fullData.turnstile.configured, true);
+  assert.equal(fullData.turnstile.siteKey, "site-key");
+  assert.equal(JSON.stringify(fullData).includes("secret-key"), false);
+
+  const head = await callApi(new Request(`${ORIGIN}/lxmc-api/config`, { method: "HEAD" }), {});
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), "");
+  const wrongMethod = await callApi(new Request(`${ORIGIN}/lxmc-api/config`, { method: "POST" }), {});
+  assert.equal(wrongMethod.status, 405);
+});
+
+test("Turnstile 开启时缺少 token 或配置不完整会拒绝存储", async () => {
+  const kv = new MemoryKv();
+  const env = {
+    LXMC_SHARES: kv,
+    TURNSTILE_SITE_KEY: "site-key",
+    TURNSTILE_SECRET_KEY: "secret-key"
+  };
+  const missing = await callApi(postRequest(), env);
+  assert.equal(missing.status, 403);
+  assert.match((await missing.json()).message, /请先完成人机验证/);
+  assert.equal(kv.puts.length, 0);
+
+  const tooLong = await callApi(postRequest(undefined, { "cf-turnstile-response": "x".repeat(2049) }), env);
+  assert.equal(tooLong.status, 403);
+  assert.equal(kv.puts.length, 0);
+
+  const partial = await callApi(postRequest(undefined, { "cf-turnstile-response": "token" }), {
+    LXMC_SHARES: kv,
+    TURNSTILE_SITE_KEY: "site-key"
+  });
+  assert.equal(partial.status, 503);
+  assert.match((await partial.json()).message, /TURNSTILE_SITE_KEY/);
+  assert.equal((await callApi(postRequest(), {
+    LXMC_SHARES: kv,
+    TURNSTILE_SITE_KEY: "site-key"
+  })).status, 503);
+  assert.equal(kv.puts.length, 0);
+});
+
+test("Turnstile token 经 Siteverify 验证通过后生成链接", async () => {
+  const kv = new MemoryKv();
+  const env = {
+    LXMC_SHARES: kv,
+    TURNSTILE_SITE_KEY: "site-key",
+    TURNSTILE_SECRET_KEY: "secret-key"
+  };
+  const calls = [];
+  await withFetchMock(async (input, init) => {
+    calls.push({ url: String(input), init });
+    return new Response(JSON.stringify({
+      success: true,
+      action: "lxmc_share",
+      hostname: "www.yeisu.cn",
+      "error-codes": []
+    }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" }
+    });
+  }, async () => {
+    const response = await callApi(postRequest(undefined, {
+      "x-turnstile-token": "valid-token",
+      "CF-Connecting-IP": "203.0.113.7"
+    }), env);
+    assert.equal(response.status, 201);
+    const data = await response.json();
+    assert.equal(data.code, 0);
+    assert.equal(kv.puts.length, 1);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "https://challenges.cloudflare.com/turnstile/v0/siteverify");
+    assert.equal(calls[0].init.method, "POST");
+    assert.equal(calls[0].init.headers["Content-Type"], "application/x-www-form-urlencoded");
+    const body = new URLSearchParams(calls[0].init.body);
+    assert.equal(body.get("secret"), "secret-key");
+    assert.equal(body.get("response"), "valid-token");
+    assert.equal(body.get("remoteip"), "203.0.113.7");
+    assert.ok(calls[0].init.signal instanceof AbortSignal);
+  });
+
+  await withFetchMock(async () => new Response(JSON.stringify({
+    success: true,
+    action: "lxmc_share"
+  }), {
+    status: 200,
+    headers: { "Content-Type": "application/json" }
+  }), async () => {
+    const response = await callApi(postRequest(undefined, {
+      "cf-turnstile-response": "fallback-token"
+    }), env);
+    assert.equal(response.status, 201);
+  });
+});
+
+test("Turnstile 验证失败、action 不匹配或网络异常时拒绝生成", async () => {
+  const kv = new MemoryKv();
+  const env = {
+    LXMC_SHARES: kv,
+    TURNSTILE_SITE_KEY: "site-key",
+    TURNSTILE_SECRET_KEY: "secret-key"
+  };
+  const request = () => postRequest(undefined, { "cf-turnstile-response": "token" });
+
+  await withFetchMock(async () => new Response(JSON.stringify({
+    success: false,
+    "error-codes": ["invalid-input-response"]
+  }), {
+    status: 200,
+    headers: { "Content-Type": "application/json" }
+  }), async () => {
+    const response = await callApi(request(), env);
+    assert.equal(response.status, 403);
+    assert.match((await response.json()).message, /人机验证未通过/);
+    assert.equal(kv.puts.length, 0);
+  });
+
+  await withFetchMock(async () => new Response(JSON.stringify({
+    success: true,
+    action: "other_action"
+  }), {
+    status: 200,
+    headers: { "Content-Type": "application/json" }
+  }), async () => {
+    const response = await callApi(request(), env);
+    assert.equal(response.status, 403);
+    assert.equal(kv.puts.length, 0);
+  });
+
+  await withFetchMock(async () => {
+    throw new TypeError("network down");
+  }, async () => {
+    const response = await callApi(request(), env);
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).message, /安全验证服务暂时不可用/);
+    assert.equal(kv.puts.length, 0);
+  });
+
+  await withFetchMock(async () => new Response("upstream error", { status: 502 }), async () => {
+    const response = await callApi(request(), env);
+    assert.equal(response.status, 503);
+    assert.equal(kv.puts.length, 0);
+  });
 });
 
 test("Worker 入口路由到临时链接接口并保留静态资源与旧接口", async () => {
@@ -264,6 +446,9 @@ test("Worker 入口路由到临时链接接口并保留静态资源与旧接口"
   assert.equal(page.status, 200);
   assert.equal(await page.text(), "asset");
   assert.deepEqual(assetPaths, ["/lxmc.html"]);
+  const config = await worker.fetch(new Request(`${ORIGIN}/lxmc-api/config`), env);
+  assert.equal(config.status, 200);
+  assert.equal((await config.json()).turnstile.enabled, false);
   const preflight = await worker.fetch(new Request(`${ORIGIN}/bilibili-api/x/test`, {
     method: "OPTIONS",
     headers: { Origin: ORIGIN }

@@ -65,11 +65,72 @@ npx wrangler kv namespace create LXMC_SHARES --binding LXMC_SHARES --update-conf
 
 保存后重新部署即可。Workers 项目则在 Settings → Bindings 中绑定同名变量，或使用上面的 `wrangler.toml` 方式。
 
+## 启用 Turnstile 无感验证（可选）
+
+Turnstile 默认关闭：两个变量都未配置时，行为与之前一致；只配置其中一个时会提示配置不完整。两个变量都配置后，每次生成临时链接都必须先通过 Cloudflare 的真人验证，并且由 Worker 调用 Siteverify 校验，伪造请求会返回 `403`。
+
+### 1. 创建 Turnstile 组件
+
+1. 进入 Cloudflare Dashboard 的 [Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile) 页面。
+2. 点击 **Add widget**。
+3. Widget name 填 `www-lxmc-share`。
+4. Hostnames 添加 `www.yeisu.cn`；如果也会用裸域，再添加 `yeisu.cn`。
+5. Region 选择 **Rest of World**（中国区需要 Turnstile Enterprise 和大陆后端，不适用于当前 Worker）。
+6. Widget mode 推荐 **Managed**；页面使用 `appearance: "interaction-only"` 和 `execution: "execute"`，普通访客通常完全看不到组件，只有风险较高时才显示勾选框。也可以选 **Invisible**，但需要按 Cloudflare 要求在你的隐私政策中引用 Turnstile Privacy Addendum。
+7. 创建后复制 **Site Key** 和 **Secret Key**。Site Key 是公开的；Secret Key 只能放在 Worker 环境变量里，不能提交到仓库。
+
+### 2. 配置 Worker 环境变量
+
+在 Dashboard 进入 **Workers 和 Pages → 你的 Worker（`www`）→ Settings → Variables and Secrets**，添加：
+
+- `TURNSTILE_SITE_KEY`：类型选 Text，填 Site Key
+- `TURNSTILE_SECRET_KEY`：类型选 Secret，填 Secret Key
+
+保存后重新部署。也可以用命令行设置 Secret Key：
+
+```powershell
+npx wrangler secret put TURNSTILE_SECRET_KEY
+```
+
+然后把公开的 Site Key 加到 `wrangler.toml`：
+
+```toml
+[vars]
+TURNSTILE_SITE_KEY = "你的 Site Key"
+```
+
+Pages 项目在 **Settings → Variables and Secrets** 中分别配置 Production 和 Preview 环境，再重新部署。
+
+### 3. 工作流程
+
+- 页面加载时请求 `GET /lxmc-api/config`，只有服务端启用 Turnstile 时才加载官方脚本 `https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit`。
+- 点击“生成 1 小时临时链接”时执行验证，成功后把 token 放在 `x-turnstile-token` 请求头发送给 Worker（服务端也兼容 `cf-turnstile-response`）。
+- Worker 调用 `https://challenges.cloudflare.com/turnstile/v0/siteverify`，检查 `success` 和 `action: "lxmc_share"` 后才写入 KV。
+- token 5 分钟内有效且只能使用一次；失败后页面会重置组件，下一次点击会重新验证。
+
+本地开发可以用 Cloudflare 的测试密钥，不需要真实域名。`.dev.vars`、`.env`、`.env.*` 已加入 `.gitignore`，不要提交 Secret Key。
+
 ## 临时链接接口
+
+### `GET /lxmc-api/config`
+
+返回当前站点的人机验证配置，不包含 Secret Key。未启用时 `enabled` 为 `false`；只配置了一个变量时 `enabled` 为 `true`、`configured` 为 `false`，页面会提示配置不完整。
+
+```json
+{
+  "code": 0,
+  "turnstile": {
+    "enabled": true,
+    "configured": true,
+    "siteKey": "公开的 Site Key",
+    "action": "lxmc_share"
+  }
+}
+```
 
 ### `POST /lxmc-api/shares`
 
-请求体是歌单 JSON，`Content-Type: application/json`。只接受同源页面发起的浏览器请求。成功返回 `201`：
+请求体是歌单 JSON，`Content-Type: application/json`。只接受同源页面发起的浏览器请求。启用 Turnstile 后必须带 `x-turnstile-token` 请求头（或 `cf-turnstile-response`）；缺少、过期或验证失败的 token 返回 `403`，验证服务不可用返回 `503`。成功返回 `201`：
 
 ```json
 {
@@ -119,4 +180,4 @@ npm test
 node --test tests/lxmc-core.test.mjs tests/lxmc-share.test.mjs
 ```
 
-测试覆盖格式解析、摘要统计、输入校验、KV 读写、TTL、过期处理、CORS、Worker 路由和 Pages Function 包装器。
+测试覆盖格式解析、摘要统计、输入校验、KV 读写、TTL、过期处理、CORS、Turnstile 配置与校验、Worker 路由和 Pages Function 包装器。

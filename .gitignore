@@ -2,3 +2,6 @@
 .wrangler/
 node_modules/
 *.map
+.dev.vars
+.env
+.env.*
