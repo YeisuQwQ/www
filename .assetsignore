@@ -9,3 +9,6 @@ functions
 node_modules
 *.map
 README.md
+LXMC.md
+package.json
+tests

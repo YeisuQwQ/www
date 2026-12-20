@@ -1,0 +1,11 @@
+{
+  "name": "www-main",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/lxmc-core.test.mjs tests/lxmc-share.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

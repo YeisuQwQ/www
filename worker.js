@@ -1,13 +1,22 @@
 import { handleApiRequest, handleStreamRequest, preflight } from "./functions/_lib/bili-proxy.js";
+import { handleLxmcRequest } from "./functions/_lib/lxmc-share.js";
 
 const API_PREFIX = "/bilibili-api";
 
 const STREAM_PATH = "/bilibili-stream";
 
+const LXMC_API_PREFIX = "/lxmc-api";
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const {pathname} = url;
+    const isLxmcApi = pathname === LXMC_API_PREFIX || pathname.startsWith(`${LXMC_API_PREFIX}/`);
+    if (isLxmcApi) {
+      const rest = pathname.slice(LXMC_API_PREFIX.length).replace(/^\/+/, "");
+      const segments = rest ? rest.split("/").filter(Boolean) : [];
+      return handleLxmcRequest(request, url, segments, env);
+    }
     const isApi = pathname === API_PREFIX || pathname.startsWith(`${API_PREFIX}/`);
     const isStream = pathname === STREAM_PATH;
     if (!isApi && !isStream) {

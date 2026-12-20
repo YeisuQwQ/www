@@ -2,7 +2,8 @@
   "version": 1,
   "include": [
     "/bilibili-api/*",
-    "/bilibili-stream"
+    "/bilibili-stream",
+    "/lxmc-api/*"
   ],
   "exclude": []
 }

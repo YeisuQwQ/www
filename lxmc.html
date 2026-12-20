@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="author" content="叶亦苏">
+<meta name="description" content="洛雪音乐 lxmc 歌单转 JSON 工具，支持本地解压、下载、复制以及生成 1 小时有效的临时链接，供 Olbyine 导入。">
+<meta name="theme-color" content="#0f1412">
+<title>LXMC 转 JSON · 叶亦苏的小窝</title>
+<link rel="icon" href="/images/QwQnky21KoX.png" type="image/png">
+<style>
+:root{
+  --primary:#7dd58a;
+  --on-primary:#00391b;
+  --primary-container:#005327;
+  --on-primary-container:#8df8a0;
+  --secondary:#a3cfa7;
+  --tertiary:#a0d0e4;
+  --on-tertiary-container:#bce9ff;
+  --error:#ffb4ab;
+  --surface:#0f1412;
+  --surface-lowest:#050908;
+  --surface-container:#161c19;
+  --on-surface:#e1eae0;
+  --on-surface-variant:#aebbb0;
+  --outline:#798677;
+  --outline-variant:#3d493f;
+  --motion:cubic-bezier(.2,0,0,1);
+  --spring:cubic-bezier(.14,1,.34,1);
+  --elev-1:0 1px 3px 1px rgba(0,0,0,.25),0 1px 2px rgba(0,0,0,.12);
+  --elev-2:0 4px 12px 2px rgba(0,0,0,.24);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{
+  margin:0;padding:0 0 48px;min-height:100vh;
+  font-family:"Google Sans","HarmonyOS Sans","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  background:var(--surface);color:var(--on-surface);overflow-x:hidden;
+}
+body::before{
+  content:"";position:fixed;inset:0;z-index:-2;
+  background:linear-gradient(180deg,rgba(8,11,10,.58) 0%,rgba(8,11,10,.9) 100%),url(/images/bg.PNG) center 0 no-repeat;
+  background-size:cover;
+}
+body::after{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(ellipse 50% 38% at 80% -8%,rgba(125,213,138,.08),transparent 65%),
+    radial-gradient(ellipse 42% 32% at 10% 110%,rgba(160,208,228,.05),transparent 65%);
+}
+[hidden]{display:none!important}
+::selection{background:rgba(125,213,138,.25);color:var(--on-surface)}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(174,187,176,.18);border-radius:9999px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:rgba(174,187,176,.3);background-clip:padding-box;border:2px solid transparent}
+:focus-visible{outline:3px solid rgba(125,213,138,.5);outline-offset:2px;border-radius:8px}
+code{
+  padding:1px 6px;border-radius:5px;
+  background:rgba(0,0,0,.28);color:#d9e8dc;
+  font-family:"Cascadia Code","SFMono-Regular",Consolas,monospace;font-size:.92em;
+}
+.topbar{
+  position:sticky;top:0;z-index:100;height:56px;
+  background:rgba(15,20,18,.72);
+  backdrop-filter:blur(24px) saturate(1.4);
+  -webkit-backdrop-filter:blur(24px) saturate(1.4);
+  border-bottom:1px solid rgba(61,73,63,.9);
+}
+.topbar__inner{
+  max-width:1080px;height:100%;margin:0 auto;padding:0 20px;
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;
+}
+.topbar__nav-item{
+  justify-self:start;padding:8px 16px;border-radius:9999px;
+  font-size:14px;font-weight:500;letter-spacing:.4px;
+  color:var(--on-surface);text-decoration:none;white-space:nowrap;
+  transition:background .2s var(--motion),color .2s var(--motion);
+}
+.topbar__nav-item:hover{background:rgba(125,213,138,.08);color:var(--primary)}
+.topbar__title{font-size:15px;font-weight:600;letter-spacing:.6px;color:var(--primary);text-align:center;white-space:nowrap}
+.topbar__guide{justify-self:end}
+main{max-width:1080px;margin:0 auto;padding:26px 20px 0}
+.hero{
+  padding:28px 30px 26px;
+  background:rgba(22,28,25,.72);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border:1px solid rgba(61,73,63,.9);border-radius:28px;
+  box-shadow:var(--elev-1);
+}
+.hero__eyebrow{font-size:12px;font-weight:600;letter-spacing:1.2px;color:var(--primary);text-transform:uppercase;margin-bottom:8px}
+.hero h1{margin:0 0 10px;font-size:36px;font-weight:750;letter-spacing:.5px;line-height:1.2}
+.hero h1 span{color:var(--primary);margin:0 4px}
+.hero__lead{margin:0;max-width:720px;font-size:15px;line-height:1.85;color:var(--on-surface-variant)}
+.hero__tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.pill{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:5px 12px;border-radius:9999px;
+  font-size:12px;letter-spacing:.3px;
+  color:#c8e9ce;background:rgba(125,213,138,.09);border:1px solid rgba(125,213,138,.22);
+}
+.pill::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--primary);box-shadow:0 0 8px rgba(125,213,138,.6)}
+.panel{
+  margin-top:18px;padding:24px;
+  background:rgba(22,28,25,.72);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border:1px solid rgba(61,73,63,.9);border-radius:28px;
+  box-shadow:var(--elev-1);
+}
+.panel__head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.panel__head > div{display:flex;align-items:center;gap:10px;min-width:0}
+.panel__head h2{margin:0;font-size:18px;font-weight:700;letter-spacing:.3px}
+.step{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:36px;height:28px;padding:0 8px;border-radius:9px;
+  background:rgba(125,213,138,.12);border:1px solid rgba(125,213,138,.24);
+  color:var(--primary);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.5px;
+}
+.muted{color:var(--on-surface-variant);font-weight:400}
+.dropzone{
+  width:100%;margin-top:18px;padding:34px 20px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  border:1.5px dashed rgba(125,213,138,.36);border-radius:22px;
+  background:rgba(15,20,18,.55);color:var(--on-surface);
+  font-family:inherit;text-align:center;cursor:pointer;
+  transition:border-color .25s var(--spring),background .25s var(--spring),transform .25s var(--spring);
+}
+.dropzone:hover,.dropzone.is-dragover{
+  border-color:rgba(125,213,138,.8);
+  background:rgba(125,213,138,.07);
+  transform:translateY(-1px);
+}
+.dropzone:active{transform:scale(.995)}
+.dropzone.is-busy{pointer-events:none;opacity:.68}
+.dropzone__icon{
+  width:54px;height:54px;display:flex;align-items:center;justify-content:center;
+  border-radius:18px;background:rgba(125,213,138,.11);border:1px solid rgba(125,213,138,.24);
+  color:var(--primary);transition:transform .3s var(--spring);
+}
+.dropzone:hover .dropzone__icon,.dropzone.is-dragover .dropzone__icon{transform:translateY(-3px) scale(1.04)}
+.dropzone__icon svg{width:28px;height:28px;display:block}
+.dropzone__title{font-size:17px;font-weight:650;letter-spacing:.3px}
+.dropzone__sub{font-size:13px;color:var(--on-surface-variant);line-height:1.7}
+.dropzone__meta{font-size:12px;color:var(--outline);line-height:1.6}
+.privacy-note{margin:14px 2px 0;font-size:12px;line-height:1.75;color:var(--outline)}
+.alert{
+  margin-top:14px;padding:12px 14px;border-radius:14px;
+  font-size:13px;line-height:1.7;word-break:break-word;
+}
+.alert--error{background:rgba(147,0,10,.22);border:1px solid rgba(255,180,171,.3);color:var(--error)}
+.result > .panel:first-child{margin-top:18px}
+.file-line{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:16px}
+.file-line__main{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 280px}
+.file-line__main strong{font-size:15px;font-weight:650;word-break:break-all;line-height:1.5}
+.file-line__main .muted{font-size:12px;line-height:1.6}
+.source-list{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{
+  display:inline-flex;align-items:center;white-space:nowrap;
+  padding:3px 10px;border-radius:9999px;
+  font-size:12px;line-height:1.55;letter-spacing:.2px;
+  color:var(--on-tertiary-container);background:rgba(160,208,228,.12);border:1px solid rgba(160,208,228,.22);
+}
+.chip--ok{color:#b9f5c3;background:rgba(125,213,138,.11);border-color:rgba(125,213,138,.25)}
+.playlist-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-top:16px}
+.playlist-card{
+  padding:13px 15px;border-radius:16px;
+  background:rgba(15,20,18,.55);border:1px solid rgba(61,73,63,.7);
+}
+.playlist-card__name{margin:0 0 3px;font-size:14px;font-weight:600;line-height:1.5;word-break:break-word}
+.playlist-card__meta{margin:0;font-size:12px;color:var(--on-surface-variant)}
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:18px}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-height:42px;padding:0 18px;border-radius:9999px;border:1px solid transparent;
+  font-family:inherit;font-size:14px;font-weight:650;letter-spacing:.2px;
+  cursor:pointer;white-space:nowrap;
+  transition:transform .2s var(--spring),background .2s var(--motion),box-shadow .2s var(--motion),opacity .2s;
+}
+.btn--primary{background:var(--primary);color:var(--on-primary);box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.btn--primary:hover:not(:disabled){background:#91e09d;transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.26)}
+.btn--tonal{background:rgba(125,213,138,.11);color:var(--on-primary-container);border-color:rgba(125,213,138,.25)}
+.btn--tonal:hover:not(:disabled){background:rgba(125,213,138,.18);transform:translateY(-1px)}
+.btn:active:not(:disabled){transform:scale(.97)}
+.btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+.btn--compact{min-height:38px;padding:0 14px;font-size:13px}
+.actions__hint{font-size:12px;line-height:1.6}
+.preview{margin-top:20px;padding-top:14px;border-top:1px solid rgba(61,73,63,.7)}
+.preview summary{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  cursor:pointer;list-style:none;font-size:14px;font-weight:600;letter-spacing:.2px;
+}
+.preview summary::-webkit-details-marker{display:none}
+.preview summary span:first-child{display:inline-flex;align-items:center;gap:8px}
+.preview summary span:first-child::before{content:"▸";color:var(--primary);transition:transform .2s var(--motion)}
+.preview[open] summary span:first-child::before{transform:rotate(90deg)}
+.preview summary .muted{font-size:12px;font-weight:400}
+.track-list{display:flex;flex-direction:column;gap:5px;margin-top:12px;max-height:430px;overflow-y:auto;padding-right:4px}
+.track{
+  display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;align-items:center;gap:10px;
+  padding:9px 12px;border-radius:12px;
+  background:rgba(15,20,18,.45);border:1px solid rgba(61,73,63,.55);
+}
+.track__no{font-size:12px;color:var(--outline);font-variant-numeric:tabular-nums;text-align:right}
+.track__main{min-width:0;display:flex;flex-direction:column;gap:2px}
+.track__name{font-size:13px;font-weight:550;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track__sub{font-size:12px;color:var(--on-surface-variant);line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track__source{font-size:11px;padding:2px 8px}
+.track__time{font-size:12px;color:var(--on-surface-variant);font-variant-numeric:tabular-nums;white-space:nowrap}
+.preview__more{margin:10px 2px 0;font-size:12px;line-height:1.6}
+.share-panel__desc{margin:12px 0 0;font-size:13px;line-height:1.85;color:var(--on-surface-variant)}
+.share-result{
+  margin-top:16px;padding:16px;border-radius:18px;
+  background:rgba(125,213,138,.065);border:1px solid rgba(125,213,138,.24);
+}
+.share-result__row{display:flex;gap:10px;align-items:center}
+.share-link{
+  flex:1;min-width:0;height:42px;padding:0 14px;
+  background:rgba(5,9,8,.65);border:1px solid rgba(61,73,63,.9);border-radius:12px;
+  color:var(--on-surface);font-family:inherit;font-size:13px;outline:none;
+}
+.share-link:focus{border-color:rgba(125,213,138,.7);box-shadow:0 0 0 3px rgba(125,213,138,.1)}
+.share-result__meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:12px;font-size:13px}
+.countdown{color:var(--on-primary-container);font-variant-numeric:tabular-nums}
+.countdown.is-expired{color:var(--error)}
+.text-link,.text-btn{
+  padding:0;background:none;border:none;color:var(--primary);
+  font-family:inherit;font-size:13px;text-decoration:none;cursor:pointer;
+}
+.text-btn{color:var(--on-tertiary-container)}
+.text-link:hover,.text-btn:hover{text-decoration:underline}
+.guide{margin-top:18px}
+.guide__steps{margin:16px 0 0;padding-left:22px}
+.guide__steps li{margin:0 0 4px;font-size:14px;line-height:1.9;color:#cdd9cf}
+.guide__notes{margin-top:16px;padding-top:14px;border-top:1px solid rgba(61,73,63,.7)}
+.guide__notes p{margin:0 0 8px;font-size:13px;line-height:1.85;color:var(--on-surface-variant)}
+.guide__notes p:last-child{margin-bottom:0}
+.guide__notes strong{color:var(--on-surface);font-weight:600}
+.footer{margin-top:34px;text-align:center;font-size:12px;letter-spacing:.3px;color:var(--outline)}
+.snackbar{
+  position:fixed;left:50%;bottom:28px;z-index:1200;
+  transform:translate(-50%,24px);
+  min-width:240px;max-width:min(92vw,560px);
+  padding:13px 18px;background:#2a302c;color:var(--on-surface);
+  border:1px solid rgba(61,73,63,.9);border-radius:12px;
+  box-shadow:0 4px 8px 3px rgba(0,0,0,.3);
+  font-size:14px;line-height:1.55;word-break:break-word;
+  opacity:0;pointer-events:none;
+  transition:opacity .25s var(--motion),transform .25s var(--motion);
+}
+.snackbar.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+@media(hover:hover){
+  .panel,.hero{transition:border-color .3s var(--motion),box-shadow .3s var(--motion)}
+}
+@media(max-width:760px){
+  .topbar__inner{padding:0 12px;gap:6px}
+  .topbar__nav-item{padding:8px 12px;font-size:13px}
+  .topbar__title{font-size:13px}
+  main{padding:18px 12px 0}
+  .hero{padding:22px 18px;border-radius:22px}
+  .hero h1{font-size:28px}
+  .hero__lead{font-size:14px}
+  .panel{padding:18px 16px;border-radius:22px}
+  .panel__head h2{font-size:16px}
+  .dropzone{padding:26px 14px;border-radius:18px}
+  .dropzone__title{font-size:15px}
+  .file-line{margin-top:14px}
+  .playlist-grid{grid-template-columns:1fr 1fr}
+  .actions{gap:8px}
+  .actions .btn{flex:1 1 140px}
+  .actions__hint{flex-basis:100%}
+  .track{grid-template-columns:26px minmax(0,1fr) auto;gap:8px;padding:8px 10px}
+  .track__source{display:none}
+  .share-result{padding:14px}
+  .share-result__row{flex-direction:column;align-items:stretch}
+  .share-result__row .btn{width:100%}
+  .guide__steps li{font-size:13px}
+  .footer{padding:0 12px}
+}
+@media(max-width:360px){
+  .playlist-grid{grid-template-columns:1fr}
+  .topbar__title{display:none}
+  .topbar__inner{grid-template-columns:1fr 1fr}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar__inner">
+    <a class="topbar__nav-item" href="./">← 返回工具箱</a>
+    <span class="topbar__title">LXMC 转 JSON</span>
+    <a class="topbar__nav-item topbar__guide" href="#guide">导入说明</a>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="hero__eyebrow">洛雪音乐歌单工具</div>
+    <h1>LXMC <span>→</span> JSON</h1>
+    <p class="hero__lead">把洛雪音乐的 <code>.lxmc</code> 歌单转成 Olbyine 可导入的明文 JSON，或生成一条 1 小时内有效的临时链接。</p>
+    <div class="hero__tags">
+      <span class="pill">浏览器本地解压</span>
+      <span class="pill">保留原始曲目字段</span>
+      <span class="pill">临时链接 1 小时自动失效</span>
+    </div>
+  </section>
+
+  <section class="panel" id="upload-panel">
+    <div class="panel__head">
+      <div><span class="step">01</span><h2>选择歌单文件</h2></div>
+      <span class="muted" id="file-limit"></span>
+    </div>
+    <button type="button" class="dropzone" id="dropzone" aria-label="选择或拖入 lxmc 或 json 歌单文件">
+      <span class="dropzone__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+      </span>
+      <span class="dropzone__title">点击选择文件，或拖到这里</span>
+      <span class="dropzone__sub">支持 <code>.lxmc</code>（gzip 压缩）与明文 <code>.json</code></span>
+      <span class="dropzone__meta" id="dropzone-meta"></span>
+    </button>
+    <input type="file" id="file-input" accept=".lxmc,.json,application/gzip,application/json" hidden>
+    <div class="alert alert--error" id="error-box" role="alert" hidden></div>
+    <p class="privacy-note">本地转换完全在浏览器中进行，歌单文件不会上传。只有点击“生成 1 小时临时链接”时，才会把解析后的歌单 JSON 保存到本站，并在 1 小时后自动失效。</p>
+  </section>
+
+  <div class="result" id="result" hidden>
+    <section class="panel">
+      <div class="panel__head">
+        <div><span class="step">02</span><h2>转换结果</h2></div>
+        <span class="chip chip--ok" id="result-format"></span>
+      </div>
+      <div class="file-line">
+        <div class="file-line__main">
+          <strong id="result-file"></strong>
+          <span class="muted" id="result-meta"></span>
+        </div>
+        <div class="source-list" id="source-list"></div>
+      </div>
+      <div class="playlist-grid" id="playlist-list"></div>
+      <div class="actions">
+        <button class="btn btn--primary" id="download-btn" type="button">下载 JSON</button>
+        <button class="btn btn--tonal" id="copy-json-btn" type="button">复制 JSON</button>
+        <span class="actions__hint muted" id="size-hint"></span>
+      </div>
+      <details class="preview" id="preview" open>
+        <summary><span>曲目预览</span><span class="muted" id="preview-count"></span></summary>
+        <div class="track-list" id="track-list"></div>
+        <p class="preview__more muted" id="preview-more"></p>
+      </details>
+    </section>
+
+    <section class="panel share-panel">
+      <div class="panel__head">
+        <div><span class="step">03</span><h2>生成临时链接</h2></div>
+        <span class="chip">1 小时有效</span>
+      </div>
+      <p class="share-panel__desc">生成后把链接粘贴到 Olbyine 的导入弹窗即可。链接到期自动失效，有效期内拿到链接的人都可以读取这份歌单 JSON。</p>
+      <div class="actions">
+        <button class="btn btn--primary" id="share-btn" type="button">生成 1 小时临时链接</button>
+        <span class="muted" id="share-hint"></span>
+      </div>
+      <div class="alert alert--error" id="share-error" role="alert" hidden></div>
+      <div class="share-result" id="share-result" hidden>
+        <div class="share-result__row">
+          <input class="share-link" id="share-link" type="text" readonly aria-label="临时 JSON 链接">
+          <button class="btn btn--primary btn--compact" id="copy-link-btn" type="button">复制链接</button>
+        </div>
+        <div class="share-result__meta">
+          <span class="countdown" id="share-countdown"></span>
+          <a class="text-link" id="preview-link" target="_blank" rel="noopener noreferrer">打开 JSON</a>
+          <button class="text-btn" id="new-share-btn" type="button">重新生成</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel guide" id="guide">
+    <div class="panel__head">
+      <div><span class="step">?</span><h2>在 Olbyine 中导入</h2></div>
+    </div>
+    <ol class="guide__steps">
+      <li>打开 Olbyine，进入「洛雪音乐」→「我的歌单」。</li>
+      <li>点右上角的「导入 .lxmc」图标，弹出导入框。</li>
+      <li>粘贴本页生成的临时链接，点击「导入」。</li>
+    </ol>
+    <div class="guide__notes">
+      <p><strong>关于曲目：</strong>网易云（<code>wy</code>）与酷我（<code>kw</code>）会保留原音源 ID 直接导入；其它音源会按歌名与歌手匹配，未匹配的曲目也会保留，可在歌单里重试匹配。</p>
+      <p><strong>关于格式：</strong>Olbyine 本身也能直接导入 <code>.lxmc</code>。本工具用于得到可读、可复制的明文 JSON，或把歌单变成一条临时链接。支持 <code>playListPart_v2</code>、<code>playList_v2</code>、<code>playList</code> 及常见的数组格式。</p>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">LXMC → JSON · 本地转换优先 · 临时链接 1 小时自动失效</footer>
+<div class="snackbar" id="snackbar" role="status" aria-live="polite"><span id="snackbar-text"></span></div>
+<script type="module" src="./js/lxmc-page.js"></script>
+</body>
+</html>
