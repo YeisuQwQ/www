@@ -1,11 +1,13 @@
 import { ZipWriter, saveBlob } from "./jm-zip.js";
 
 const PQ_BASE = "https://bili.yeisu.cn/pxiv";
+const DOWNLOAD_BASE = "/pixiv-download";
 const $ = sel => document.querySelector(sel);
 const state = {
   illust: null,
   pid: null,
   quality: "m",
+  originalUrls: [],
   zipping: false,
   zipCancel: false,
   zipController: null
@@ -41,6 +43,23 @@ function imageUrl(pid, index, quality) {
   return `${PQ_BASE}/pid/${pid}_${index}_${quality}`;
 }
 
+function downloadUrl(rawUrl) {
+  return `${DOWNLOAD_BASE}?url=${encodeURIComponent(rawUrl)}`;
+}
+
+function originalUrlFor(illust, index) {
+  const pages = Array.isArray(illust.meta_pages) ? illust.meta_pages : [];
+  const page = pages[index];
+  if (page?.image_urls?.original) return page.image_urls.original;
+  if (index === 0) {
+    if (illust.meta_single_page?.original_image_url) return illust.meta_single_page.original_image_url;
+    if (illust.image_urls?.original) return illust.image_urls.original;
+    if (illust.image_urls?.large) return illust.image_urls.large;
+  }
+  if (page?.image_urls?.large) return page.image_urls.large;
+  return "";
+}
+
 async function fetchIllust(pid) {
   const r = await fetch(`${PQ_BASE}/api/pixiv/illust?id=${encodeURIComponent(pid)}`, {
     headers: { accept: "application/json" }
@@ -58,6 +77,8 @@ async function fetchIllust(pid) {
 
 function renderIllust(illust) {
   state.illust = illust;
+  const count = Number(illust.page_count || 1);
+  state.originalUrls = Array.from({ length: count }, (_, index) => originalUrlFor(illust, index));
   const panel = $("#detail-panel");
   panel.hidden = false;
   $("#illust-id").textContent = `PID ${illust.id}`;
@@ -94,10 +115,12 @@ function renderGallery() {
   const parts = [];
   for (let i = 0; i < count; i++) {
     const src = imageUrl(pid, i, q);
+    const original = state.originalUrls[i];
+    const href = original ? downloadUrl(original) : "#";
     parts.push(`
-      <a class="shot" href="${imageUrl(pid, i, "o")}" target="_blank" rel="noopener noreferrer">
+      <a class="shot" href="${escapeHtml(href)}"${original ? " download" : ""} target="_blank" rel="noopener noreferrer" title="下载第 ${i + 1} 张原图" aria-label="下载第 ${i + 1} 张原图">
         <span class="shot__no">${i + 1}/${count}</span>
-        <img loading="lazy" src="${src}" alt="第 ${i + 1} 张" referrerpolicy="no-referrer"
+        <img loading="lazy" src="${src}" alt="第 ${i + 1} 张预览" referrerpolicy="no-referrer"
              onerror="this.closest('.shot').classList.add('shot--err');this.remove();">
       </a>`);
   }
@@ -170,7 +193,6 @@ async function startZipDownload() {
 
   const count = Number(illust.page_count || 1);
   const pid = illust.id;
-  const q = state.quality;
 
   state.zipping = true;
   state.zipCancel = false;
@@ -195,9 +217,11 @@ async function startZipDownload() {
   try {
     for (let i = 0; i < count; i++) {
       if (state.zipCancel) break;
-      setProgress(`正在下载第 ${i + 1}/${count} 张…（已成功 ${okCount} 张）`);
+      setProgress(`正在下载第 ${i + 1}/${count} 张原图…（已成功 ${okCount} 张）`);
       try {
-        const r = await fetch(imageUrl(pid, i, q), { signal: controller.signal, credentials: "omit" });
+        const original = state.originalUrls[i];
+        if (!original) throw new Error("缺少原图地址");
+        const r = await fetch(downloadUrl(original), { signal: controller.signal, credentials: "omit" });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const blob = await r.blob();
         if (!blob.size) throw new Error("空响应");

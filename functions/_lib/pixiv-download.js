@@ -2,7 +2,7 @@ const PIXIV_REFERER = "https://www.pixiv.net/";
 const PIXIV_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 const PXVE_BASE = "https://api.pxve.cc";
 const IMAGE_PATH_PATTERN = /^\/(?:img-original\/img|c\/[^/]+\/img-master\/img|img-master\/img)\//;
-const FILENAME_PATTERN = /(\d+)_p(\d+)\.([a-z0-9]+)$/i;
+const FILENAME_PATTERN = /(\d+)_p(\d+)(?:_[a-z0-9]+)?\.([a-z0-9]+)$/i;
 const FETCH_TIMEOUT_MS = 20000;
 
 function corsHeaders() {

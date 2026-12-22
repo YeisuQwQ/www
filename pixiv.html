@@ -224,7 +224,7 @@ main{max-width:1180px;margin:0 auto;padding:24px 20px 0}
 <main>
   <section class="hero">
     <h1>Pixiv 作品浏览</h1>
-    <p>输入作品 PID 在线浏览原图，或输入作者 ID 一键跳转到作者主页。</p>
+    <p>输入作品 PID 在线浏览作品，支持下载原图，或输入作者 ID 一键跳转到作者主页。</p>
 
     <div class="panel-grid">
       <div class="panel">
@@ -247,7 +247,7 @@ main{max-width:1180px;margin:0 auto;padding:24px 20px 0}
     </div>
 
     <p class="hint">
-      画质说明：中图加载快，原图体积大。内容来自 Pixiv，本工具仅做展示与跳转。
+      预览说明：小图 / 中图 / 大图用于在线浏览；下载原图和打包下载走独立下载通道。内容来自 Pixiv，本工具仅做展示与下载。
     </p>
   </section>
 
@@ -268,15 +268,16 @@ main{max-width:1180px;margin:0 auto;padding:24px 20px 0}
     </div>
 
     <div class="toolbar">
-      <label class="muted" style="font-size:13px">画质</label>
+      <label class="muted" style="font-size:13px">预览画质</label>
       <select id="quality-select">
-        <option value="m">中图（加载快）</option>
+        <option value="s">小图（省流量）</option>
+        <option value="m" selected>中图（默认）</option>
         <option value="l">大图</option>
-        <option value="o">原图（体积大）</option>
       </select>
       <span class="muted" id="gallery-info" style="font-size:13px"></span>
-      <mdui-button id="zip-btn" variant="tonal">打包下载</mdui-button>
+      <mdui-button id="zip-btn" variant="tonal">打包下载原图</mdui-button>
       <mdui-button id="zip-cancel-btn" variant="outlined" hidden>取消</mdui-button>
+      <span class="muted" style="font-size:12px">点击图片下载原图</span>
     </div>
 
     <div id="zip-progress-wrap" hidden style="margin:0 0 16px">
