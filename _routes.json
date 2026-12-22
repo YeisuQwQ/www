@@ -3,7 +3,8 @@
   "include": [
     "/bilibili-api/*",
     "/bilibili-stream",
-    "/lxmc-api/*"
+    "/lxmc-api/*",
+    "/pixiv-download"
   ],
   "exclude": []
 }

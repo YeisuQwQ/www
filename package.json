@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/lxmc-core.test.mjs tests/lxmc-share.test.mjs"
+    "test": "node --test tests/lxmc-core.test.mjs tests/lxmc-share.test.mjs tests/pixiv-download.test.mjs"
   },
   "engines": {
     "node": ">=20"
